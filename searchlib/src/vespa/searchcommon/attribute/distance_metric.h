@@ -6,6 +6,17 @@
 
 namespace search::attribute {
 
-enum class DistanceMetric : uint8_t { Euclidean, Angular, GeoDegrees, InnerProduct, Hamming, PrenormalizedAngular, Dotproduct };
+enum class DistanceMetric : uint8_t {
+    Euclidean,
+    Angular,
+    GeoDegrees,
+    InnerProduct,
+    Hamming,
+    PrenormalizedAngular,
+    Dotproduct,
+    RQAngular,       // 8-bit Rotational Quantization with Angular distance
+    RQEuclidean,     // 8-bit Rotational Quantization with Euclidean distance
+    RQDotproduct     // 8-bit Rotational Quantization with Dotproduct distance
+};
 
 }

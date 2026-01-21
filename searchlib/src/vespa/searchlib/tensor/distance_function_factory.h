@@ -30,4 +30,13 @@ DistanceFunctionFactory::UP
 make_distance_function_factory(search::attribute::DistanceMetric variant,
                                vespalib::eval::CellType cell_type);
 
+/**
+* Create a distance function factory for RQ (Rotational Quantization) metrics.
+*/
+DistanceFunctionFactory::UP
+make_rq_distance_function_factory(search::attribute::DistanceMetric variant,
+                                uint32_t dimension);
+
+
 }
+

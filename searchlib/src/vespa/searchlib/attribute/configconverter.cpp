@@ -139,6 +139,15 @@ ConfigConverter::convert(const AttributesConfig::Attribute & cfg)
         case CfgDm::DOTPRODUCT:
             dm = DistanceMetric::Dotproduct;
             break;
+        case CfgDm::RQ_ANGULAR:
+            dm = DistanceMetric::RQAngular;
+            break;
+        case CfgDm::RQ_EUCLIDEAN:
+            dm = DistanceMetric::RQEuclidean;
+            break;
+        case CfgDm::RQ_DOTPRODUCT:
+            dm = DistanceMetric::RQDotproduct;
+            break;
     }
     retval.set_distance_metric(dm);
     if (cfg.index.hnsw.enabled) {

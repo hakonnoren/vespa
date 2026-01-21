@@ -14,6 +14,9 @@ const std::string innerproduct = "innerproduct";
 const std::string prenormalized_angular = "prenormalized_angular";
 const std::string dotproduct = "dotproduct";
 const std::string hamming = "hamming";
+const std::string rq_angular = "rq_angular";
+const std::string rq_euclidean = "rq_euclidean";
+const std::string rq_dotproduct = "rq_dotproduct";
 
 }
 
@@ -28,6 +31,9 @@ DistanceMetricUtils::to_string(DistanceMetric metric)
         case DistanceMetric::Hamming: return hamming;
         case DistanceMetric::PrenormalizedAngular: return prenormalized_angular;
         case DistanceMetric::Dotproduct: return dotproduct;
+        case DistanceMetric::RQAngular: return rq_angular;
+        case DistanceMetric::RQEuclidean: return rq_euclidean;
+        case DistanceMetric::RQDotproduct: return rq_dotproduct;
     }
     throw vespalib::IllegalArgumentException("Unknown distance metric " + std::to_string(static_cast<int>(metric)));
 }
@@ -49,6 +55,12 @@ DistanceMetricUtils::to_distance_metric(const std::string& metric)
         return DistanceMetric::Dotproduct;
     } else if (metric == hamming) {
         return DistanceMetric::Hamming;
+    } else if (metric == rq_angular) {
+        return DistanceMetric::RQAngular;
+    } else if (metric == rq_euclidean) {
+        return DistanceMetric::RQEuclidean;
+    } else if (metric == rq_dotproduct) {
+        return DistanceMetric::RQDotproduct;
     } else {
         throw vespalib::IllegalStateException("Unknown distance metric '" + metric + "'");
     }

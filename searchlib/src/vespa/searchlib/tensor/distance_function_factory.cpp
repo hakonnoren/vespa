@@ -3,6 +3,7 @@
 #include "distance_function_factory.h"
 #include "distance_functions.h"
 #include "mips_distance_transform.h"
+#include "rq_distance.h"
 
 using search::attribute::DistanceMetric;
 using vespalib::eval::CellType;
@@ -57,9 +58,35 @@ make_distance_function_factory(DistanceMetric variant, CellType cell_type)
                 case CellType::FLOAT:    return std::make_unique<HammingDistanceFunctionFactory<float>>(true);
                 default:                 return std::make_unique<HammingDistanceFunctionFactory<float>>();
             }
+        case DistanceMetric::RQAngular:
+        case DistanceMetric::RQEuclidean:
+        case DistanceMetric::RQDotproduct:
+            // RQ metrics require additional parameters (dimension, seed).
+            // Use make_rq_distance_function_factory() instead.
+            return {};
     }
     // Not reached:
     return {};
+}
+
+std::unique_ptr<DistanceFunctionFactory>
+make_rq_distance_function_factory(DistanceMetric variant,
+                                  uint32_t dimension)
+
+
+
+{
+    switch (variant) {
+        case DistanceMetric::RQAngular:
+            return std::make_unique<RQAngularDistanceFunctionFactory>(dimension);
+        case DistanceMetric::RQEuclidean:
+            return std::make_unique<RQEuclideanDistanceFunctionFactory>(dimension);
+        case DistanceMetric::RQDotproduct:
+            return std::make_unique<RQDotproductDistanceFunctionFactory>(dimension);
+        default:
+            // Not an RQ metric
+            return {};
+    }
 }
 
 }
