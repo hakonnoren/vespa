@@ -23,10 +23,10 @@ namespace {
  * This mimics the encoding that would be done in Java:
  * 1. (Optional rotation in Java - not tested here)
  * 2. Find min/max → compute l_x, delta_x
- * 3. Quantize to 0-255
+ * 3. Quantize to -128 to 127 (int8 range)
  * 4. Pack as [codes][metadata]
  */
-std::vector<uint8_t> encode_vector(const std::vector<float>& vec) {
+std::vector<int8_t> encode_vector(const std::vector<float>& vec) {
     uint32_t dim = vec.size();
 
     // Find min and max
@@ -40,7 +40,8 @@ std::vector<uint8_t> encode_vector(const std::vector<float>& vec) {
     // Compute quantization parameters
     float range = max_val - min_val;
     float delta = (range > 0) ? range / 255.0f : 1.0f;
-    float l_x = min_val;
+    // For int8: l_x is the midpoint (center), so codes are centered around 0
+    float l_x = min_val + 128.0f * delta;  // This equals (min_val + max_val) / 2
 
     // Compute norm_sq
     float norm_sq = 0.0f;
@@ -48,19 +49,19 @@ std::vector<uint8_t> encode_vector(const std::vector<float>& vec) {
         norm_sq += v * v;
     }
 
-    // Quantize and compute code_sum
-    std::vector<uint8_t> codes(dim);
-    uint32_t code_sum = 0;
+    // Quantize to [-128, 127] and compute code_sum
+    std::vector<int8_t> codes(dim);
+    int32_t code_sum = 0;
     for (uint32_t i = 0; i < dim; ++i) {
         float normalized = (vec[i] - l_x) / delta;
-        int code = static_cast<int>(normalized + 0.5f);
-        code = std::clamp(code, 0, 255);
-        codes[i] = static_cast<uint8_t>(code);
+        int code = static_cast<int>(std::round(normalized));
+        code = std::clamp(code, -128, 127);
+        codes[i] = static_cast<int8_t>(code);
         code_sum += code;
     }
 
     // Pack as [codes (dim bytes)][metadata (16 bytes)]
-    std::vector<uint8_t> result(dim + sizeof(RQMetadata));
+    std::vector<int8_t> result(dim + sizeof(RQMetadata));
     std::memcpy(result.data(), codes.data(), dim);
 
     RQMetadata meta(l_x, delta, norm_sq, code_sum);
@@ -317,14 +318,18 @@ TEST_F(RQDistanceTest, metadata_extraction) {
     // Extract and verify metadata
     const auto* meta = reinterpret_cast<const RQMetadata*>(encoded.data() + dim);
 
-    // min should be 1.0, max should be 4.0
-    EXPECT_FLOAT_EQ(meta->l_x, 1.0f);
-    EXPECT_FLOAT_EQ(meta->delta_x, 3.0f / 255.0f);  // (4-1)/255
+    // For int8: l_x is the midpoint = min + 128*delta = 1.0 + 128*(3/255) = 2.506
+    float expected_delta = 3.0f / 255.0f;  // (max-min)/255
+    float expected_l_x = 1.0f + 128.0f * expected_delta;  // midpoint
+    EXPECT_FLOAT_EQ(meta->l_x, expected_l_x);
+    EXPECT_FLOAT_EQ(meta->delta_x, expected_delta);
     EXPECT_FLOAT_EQ(meta->norm_sq, 1.0f + 4.0f + 9.0f + 16.0f);  // 30
 
-    // Codes should be 0, 85, 170, 255 (evenly distributed)
-    EXPECT_EQ(encoded[0], 0);
-    EXPECT_EQ(encoded[3], 255);
+    // Codes should be centered around 0:
+    // 1.0: (1.0 - 2.506)/(3/255) ≈ -128
+    // 4.0: (4.0 - 2.506)/(3/255) ≈ +127
+    EXPECT_EQ(static_cast<int>(encoded[0]), -128);
+    EXPECT_EQ(static_cast<int>(encoded[3]), 127);
 }
 
 GTEST_MAIN_RUN_ALL_TESTS()

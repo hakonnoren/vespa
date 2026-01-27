@@ -29,7 +29,7 @@ public:
      * @param query_meta Query metadata
      * @param dimension Vector dimension
      */
-    BoundRQAngularDistance(std::vector<uint8_t> query_codes,
+    BoundRQAngularDistance(std::vector<int8_t> query_codes,
                            rq::RQMetadata query_meta,
                            uint32_t dimension);
 
@@ -39,10 +39,10 @@ public:
     double to_rawscore(double distance) const noexcept override;
 
 private:
-    double estimate_inner_product(const uint8_t* db_codes,
+    double estimate_inner_product(const int8_t* db_codes,
                                   const rq::RQMetadata* db_meta) const noexcept;
 
-    std::vector<uint8_t> _query_codes;
+    std::vector<int8_t> _query_codes;
     rq::RQMetadata _query_meta;
     uint32_t _dimension;
 };
@@ -54,7 +54,7 @@ private:
  */
 class BoundRQEuclideanDistance : public BoundDistanceFunction {
 public:
-    BoundRQEuclideanDistance(std::vector<uint8_t> query_codes,
+    BoundRQEuclideanDistance(std::vector<int8_t> query_codes,
                              rq::RQMetadata query_meta,
                              uint32_t dimension);
 
@@ -64,10 +64,10 @@ public:
     double to_rawscore(double distance) const noexcept override;
 
 private:
-    double estimate_inner_product(const uint8_t* db_codes,
+    double estimate_inner_product(const int8_t* db_codes,
                                   const rq::RQMetadata* db_meta) const noexcept;
 
-    std::vector<uint8_t> _query_codes;
+    std::vector<int8_t> _query_codes;
     rq::RQMetadata _query_meta;
     uint32_t _dimension;
 };
@@ -79,7 +79,7 @@ private:
  */
 class BoundRQDotproductDistance : public BoundDistanceFunction {
 public:
-    BoundRQDotproductDistance(std::vector<uint8_t> query_codes,
+    BoundRQDotproductDistance(std::vector<int8_t> query_codes,
                               rq::RQMetadata query_meta,
                               uint32_t dimension);
 
@@ -89,10 +89,10 @@ public:
     double to_rawscore(double distance) const noexcept override;
 
 private:
-    double estimate_inner_product(const uint8_t* db_codes,
+    double estimate_inner_product(const int8_t* db_codes,
                                   const rq::RQMetadata* db_meta) const noexcept;
 
-    std::vector<uint8_t> _query_codes;
+    std::vector<int8_t> _query_codes;
     rq::RQMetadata _query_meta;
     uint32_t _dimension;
 };

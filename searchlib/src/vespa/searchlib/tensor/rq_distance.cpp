@@ -1,6 +1,7 @@
 // Copyright Vespa.ai. Licensed under the terms of the Apache 2.0 license. See LICENSE in the project root.
 
 #include "rq_distance.h"
+#include <vespa/vespalib/hwaccelerated/functions.h>
 #include <algorithm>
 #include <cmath>
 
@@ -11,25 +12,13 @@ namespace search::tensor {
 namespace {
 
 /**
- * Compute dot product of two uint8 vectors.
- * TODO: Move to hwaccelerated for SIMD optimization.
- */
-int64_t dot_product_u8(const uint8_t* a, const uint8_t* b, size_t size) noexcept {
-    int64_t sum = 0;
-    for (size_t i = 0; i < size; ++i) {
-        sum += static_cast<int64_t>(a[i]) * b[i];
-    }
-    return sum;
-}
-
-/**
  * Extract codes and metadata from a quantized vector stored as TypedCells.
  * The storage format is: [codes (D bytes)][metadata (16 bytes)]
  */
 void extract_rq_data(TypedCells rhs, uint32_t dimension,
-                     const uint8_t*& codes, const rq::RQMetadata*& meta) noexcept {
-    // The data is stored as int8/uint8, so we interpret it directly
-    codes = static_cast<const uint8_t*>(rhs.data);
+                     const int8_t*& codes, const rq::RQMetadata*& meta) noexcept {
+    // The data is stored as int8, so we interpret it directly
+    codes = static_cast<const int8_t*>(rhs.data);
     meta = reinterpret_cast<const rq::RQMetadata*>(codes + dimension);
 }
 
@@ -38,8 +27,8 @@ void extract_rq_data(TypedCells rhs, uint32_t dimension,
  * Returns codes vector and metadata.
  */
 void extract_query_data(TypedCells lhs, uint32_t dimension,
-                        std::vector<uint8_t>& codes, rq::RQMetadata& meta) {
-    const uint8_t* data = static_cast<const uint8_t*>(lhs.data);
+                        std::vector<int8_t>& codes, rq::RQMetadata& meta) {
+    const int8_t* data = static_cast<const int8_t*>(lhs.data);
     codes.assign(data, data + dimension);
     const auto* meta_ptr = reinterpret_cast<const rq::RQMetadata*>(data + dimension);
     meta = *meta_ptr;
@@ -49,7 +38,7 @@ void extract_query_data(TypedCells lhs, uint32_t dimension,
 
 // ============== BoundRQAngularDistance ==============
 
-BoundRQAngularDistance::BoundRQAngularDistance(std::vector<uint8_t> query_codes,
+BoundRQAngularDistance::BoundRQAngularDistance(std::vector<int8_t> query_codes,
                                                rq::RQMetadata query_meta,
                                                uint32_t dimension)
     : _query_codes(std::move(query_codes)),
@@ -59,7 +48,7 @@ BoundRQAngularDistance::BoundRQAngularDistance(std::vector<uint8_t> query_codes,
 }
 
 double
-BoundRQAngularDistance::estimate_inner_product(const uint8_t* db_codes,
+BoundRQAngularDistance::estimate_inner_product(const int8_t* db_codes,
                                                const rq::RQMetadata* db_meta) const noexcept
 {
     // ⟨q,x⟩ ≈ D·l_q·l_x + l_q·Δ_x·Σc(x) + l_x·Δ_q·Σc(q) + Δ_q·Δ_x·⟨c(q),c(x)⟩
@@ -67,7 +56,7 @@ BoundRQAngularDistance::estimate_inner_product(const uint8_t* db_codes,
     double term2 = _query_meta.l_x * db_meta->delta_x * db_meta->code_sum;
     double term3 = db_meta->l_x * _query_meta.delta_x * _query_meta.code_sum;
 
-    int64_t dot = dot_product_u8(_query_codes.data(), db_codes, _dimension);
+    int64_t dot = vespalib::hwaccelerated::dot_product(_query_codes.data(), db_codes, _dimension);
     double term4 = _query_meta.delta_x * db_meta->delta_x * static_cast<double>(dot);
 
     return term1 + term2 + term3 + term4;
@@ -76,7 +65,7 @@ BoundRQAngularDistance::estimate_inner_product(const uint8_t* db_codes,
 double
 BoundRQAngularDistance::calc(TypedCells rhs) const noexcept
 {
-    const uint8_t* db_codes;
+    const int8_t* db_codes;
     const rq::RQMetadata* db_meta;
     extract_rq_data(rhs, _dimension, db_codes, db_meta);
 
@@ -118,7 +107,7 @@ BoundRQAngularDistance::to_rawscore(double distance) const noexcept
 
 // ============== BoundRQEuclideanDistance ==============
 
-BoundRQEuclideanDistance::BoundRQEuclideanDistance(std::vector<uint8_t> query_codes,
+BoundRQEuclideanDistance::BoundRQEuclideanDistance(std::vector<int8_t> query_codes,
                                                    rq::RQMetadata query_meta,
                                                    uint32_t dimension)
     : _query_codes(std::move(query_codes)),
@@ -128,14 +117,14 @@ BoundRQEuclideanDistance::BoundRQEuclideanDistance(std::vector<uint8_t> query_co
 }
 
 double
-BoundRQEuclideanDistance::estimate_inner_product(const uint8_t* db_codes,
+BoundRQEuclideanDistance::estimate_inner_product(const int8_t* db_codes,
                                                  const rq::RQMetadata* db_meta) const noexcept
 {
     double term1 = static_cast<double>(_dimension) * _query_meta.l_x * db_meta->l_x;
     double term2 = _query_meta.l_x * db_meta->delta_x * db_meta->code_sum;
     double term3 = db_meta->l_x * _query_meta.delta_x * _query_meta.code_sum;
 
-    int64_t dot = dot_product_u8(_query_codes.data(), db_codes, _dimension);
+    int64_t dot = vespalib::hwaccelerated::dot_product(_query_codes.data(), db_codes, _dimension);
     double term4 = _query_meta.delta_x * db_meta->delta_x * static_cast<double>(dot);
 
     return term1 + term2 + term3 + term4;
@@ -144,7 +133,7 @@ BoundRQEuclideanDistance::estimate_inner_product(const uint8_t* db_codes,
 double
 BoundRQEuclideanDistance::calc(TypedCells rhs) const noexcept
 {
-    const uint8_t* db_codes;
+    const int8_t* db_codes;
     const rq::RQMetadata* db_meta;
     extract_rq_data(rhs, _dimension, db_codes, db_meta);
 
@@ -178,7 +167,7 @@ BoundRQEuclideanDistance::to_rawscore(double distance) const noexcept
 
 // ============== BoundRQDotproductDistance ==============
 
-BoundRQDotproductDistance::BoundRQDotproductDistance(std::vector<uint8_t> query_codes,
+BoundRQDotproductDistance::BoundRQDotproductDistance(std::vector<int8_t> query_codes,
                                                      rq::RQMetadata query_meta,
                                                      uint32_t dimension)
     : _query_codes(std::move(query_codes)),
@@ -188,14 +177,14 @@ BoundRQDotproductDistance::BoundRQDotproductDistance(std::vector<uint8_t> query_
 }
 
 double
-BoundRQDotproductDistance::estimate_inner_product(const uint8_t* db_codes,
+BoundRQDotproductDistance::estimate_inner_product(const int8_t* db_codes,
                                                   const rq::RQMetadata* db_meta) const noexcept
 {
     double term1 = static_cast<double>(_dimension) * _query_meta.l_x * db_meta->l_x;
     double term2 = _query_meta.l_x * db_meta->delta_x * db_meta->code_sum;
     double term3 = db_meta->l_x * _query_meta.delta_x * _query_meta.code_sum;
 
-    int64_t dot = dot_product_u8(_query_codes.data(), db_codes, _dimension);
+    int64_t dot = vespalib::hwaccelerated::dot_product(_query_codes.data(), db_codes, _dimension);
     double term4 = _query_meta.delta_x * db_meta->delta_x * static_cast<double>(dot);
 
     return term1 + term2 + term3 + term4;
@@ -204,7 +193,7 @@ BoundRQDotproductDistance::estimate_inner_product(const uint8_t* db_codes,
 double
 BoundRQDotproductDistance::calc(TypedCells rhs) const noexcept
 {
-    const uint8_t* db_codes;
+    const int8_t* db_codes;
     const rq::RQMetadata* db_meta;
     extract_rq_data(rhs, _dimension, db_codes, db_meta);
 
@@ -250,7 +239,7 @@ RQAngularDistanceFunctionFactory::RQAngularDistanceFunctionFactory(uint32_t dime
 BoundDistanceFunction::UP
 RQAngularDistanceFunctionFactory::for_query_vector(TypedCells lhs) const
 {
-    std::vector<uint8_t> codes;
+    std::vector<int8_t> codes;
     rq::RQMetadata meta;
     extract_query_data(lhs, _dimension, codes, meta);
     return std::make_unique<BoundRQAngularDistance>(std::move(codes), meta, _dimension);
@@ -270,7 +259,7 @@ RQEuclideanDistanceFunctionFactory::RQEuclideanDistanceFunctionFactory(uint32_t 
 BoundDistanceFunction::UP
 RQEuclideanDistanceFunctionFactory::for_query_vector(TypedCells lhs) const
 {
-    std::vector<uint8_t> codes;
+    std::vector<int8_t> codes;
     rq::RQMetadata meta;
     extract_query_data(lhs, _dimension, codes, meta);
     return std::make_unique<BoundRQEuclideanDistance>(std::move(codes), meta, _dimension);
@@ -290,7 +279,7 @@ RQDotproductDistanceFunctionFactory::RQDotproductDistanceFunctionFactory(uint32_
 BoundDistanceFunction::UP
 RQDotproductDistanceFunctionFactory::for_query_vector(TypedCells lhs) const
 {
-    std::vector<uint8_t> codes;
+    std::vector<int8_t> codes;
     rq::RQMetadata meta;
     extract_query_data(lhs, _dimension, codes, meta);
     return std::make_unique<BoundRQDotproductDistance>(std::move(codes), meta, _dimension);

@@ -20,10 +20,14 @@
 #include <vespa/eval/eval/tensor_spec.h>
 #include <vespa/eval/eval/value.h>
 
+#include <vespa/log/log.h>
+LOG_SETUP(".searchlib.tensor.tensor_attribute");
+
 using document::TensorDataType;
 using document::TensorUpdate;
 using document::WrongTensorTypeException;
 using search::AddressSpaceComponents;
+using search::attribute::DistanceMetric;
 using vespalib::eval::FastValueBuilderFactory;
 using vespalib::eval::TensorSpec;
 using vespalib::eval::Value;
@@ -32,6 +36,29 @@ using vespalib::eval::ValueType;
 namespace search::tensor {
 
 namespace {
+
+std::unique_ptr<DistanceFunctionFactory>
+make_distance_factory_for_attribute(DistanceMetric metric,
+                                     vespalib::eval::CellType cell_type,
+                                     const ValueType& tensor_type)
+{
+    // RQ metrics need dimension parameter
+    if (metric == DistanceMetric::RQAngular ||
+        metric == DistanceMetric::RQEuclidean ||
+        metric == DistanceMetric::RQDotproduct)
+    {
+        // For RQ: tensor size = dimension + 16 bytes metadata
+        // Calculate actual dimension from tensor size
+        auto dense_subspaces = tensor_type.dense_subspace_size();
+        if (dense_subspaces < 17) {
+            LOG(error, "RQ tensor too small: %zu bytes (need at least 17)", dense_subspaces);
+            return {};
+        }
+        uint32_t dimension = dense_subspaces - 16;
+        return make_rq_distance_function_factory(metric, dimension);
+    }
+    return make_distance_function_factory(metric, cell_type);
+}
 
 Value::UP
 createEmptyTensor(const ValueType &type)
@@ -54,7 +81,7 @@ TensorAttribute::TensorAttribute(std::string_view name, const Config &cfg, Tenso
     : NotImplementedAttribute(name, cfg),
       _refVector(cfg.getGrowStrategy(), getGenerationHolder()),
       _tensorStore(tensorStore),
-      _distance_function_factory(make_distance_function_factory(cfg.distance_metric(), cfg.tensorType().cell_type())),
+      _distance_function_factory(make_distance_factory_for_attribute(cfg.distance_metric(), cfg.tensorType().cell_type(), cfg.tensorType())),
       _index(),
       _is_dense(cfg.tensorType().is_dense()),
       _emptyTensor(createEmptyTensor(cfg.tensorType())),

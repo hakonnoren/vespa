@@ -25,32 +25,34 @@ using search::attribute::DistanceMetric;
 namespace {
 
 // Helper to encode a vector (simulating Java encoding)
-std::vector<uint8_t> encode_vector(const std::vector<float>& vec) {
+std::vector<int8_t> encode_vector(const std::vector<float>& vec) {
     uint32_t dim = vec.size();
 
     float min_val = *std::min_element(vec.begin(), vec.end());
     float max_val = *std::max_element(vec.begin(), vec.end());
 
     float range = max_val - min_val;
-    float delta = (range > 1e-10f) ? range / 255.0f : 1.0f;
-    float l_x = min_val;
+    float delta = (range > 0) ? range / 255.0f : 1.0f;
+    // For int8: l_x is the midpoint (center), so codes are centered around 0
+    float l_x = min_val + 128.0f * delta;  // This equals (min_val + max_val) / 2
 
     float norm_sq = 0.0f;
     for (float v : vec) {
         norm_sq += v * v;
     }
 
-    std::vector<uint8_t> codes(dim);
-    uint32_t code_sum = 0;
+    // Quantize to [-128, 127] and compute code_sum
+    std::vector<int8_t> codes(dim);
+    int32_t code_sum = 0;
     for (uint32_t i = 0; i < dim; ++i) {
         float normalized = (vec[i] - l_x) / delta;
-        int code = static_cast<int>(normalized + 0.5f);
-        code = std::clamp(code, 0, 255);
-        codes[i] = static_cast<uint8_t>(code);
+        int code = static_cast<int>(std::round(normalized));
+        code = std::clamp(code, -128, 127);
+        codes[i] = static_cast<int8_t>(code);
         code_sum += code;
     }
 
-    std::vector<uint8_t> result(dim + sizeof(RQMetadata));
+    std::vector<int8_t> result(dim + sizeof(RQMetadata));
     std::memcpy(result.data(), codes.data(), dim);
 
     RQMetadata meta(l_x, delta, norm_sq, code_sum);
@@ -238,8 +240,10 @@ TEST_F(RQEdgeCaseTest, constant_vector) {
     auto encoded = encode_vector(v);
 
     // Verify metadata
+    // For constant vectors: min=max=5.0, range=0, delta=1.0 (fallback)
+    // l_x = min + 128*delta = 5.0 + 128*1.0 = 133.0
     const auto* meta = reinterpret_cast<const RQMetadata*>(encoded.data() + dim);
-    EXPECT_FLOAT_EQ(meta->l_x, 5.0f);
+    EXPECT_FLOAT_EQ(meta->l_x, 133.0f);
     EXPECT_FLOAT_EQ(meta->delta_x, 1.0f) << "Constant vector should have delta=1.0";
     EXPECT_FLOAT_EQ(meta->norm_sq, 25.0f * dim);
 }

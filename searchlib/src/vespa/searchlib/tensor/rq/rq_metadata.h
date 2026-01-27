@@ -16,13 +16,13 @@ namespace search::tensor::rq {
  *   ⟨q,x⟩ ≈ D·l_q·l_x + l_q·Δ_x·Σc(x) + l_x·Δ_q·Σc(q) + Δ_q·Δ_x·⟨c(q),c(x)⟩
  */
 struct RQMetadata {
-    float l_x;          // Min value of (rotated) vector
+    float l_x;          // Midpoint value: min + 128*delta
     float delta_x;      // Step size = (max - min) / 255
     float norm_sq;      // Original squared norm ||x||²
-    uint32_t code_sum;  // Sum of all codes Σc(x)_i for fast IP computation
+    int32_t code_sum;   // Sum of all codes Σc(x)_i for fast IP computation
 
     RQMetadata() noexcept : l_x(0), delta_x(0), norm_sq(0), code_sum(0) {}
-    RQMetadata(float l, float d, float n, uint32_t s) noexcept
+    RQMetadata(float l, float d, float n, int32_t s) noexcept
         : l_x(l), delta_x(d), norm_sq(n), code_sum(s) {}
 };
 
